@@ -1,0 +1,86 @@
+---
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: yes
+
+- name: Ensure swapfile exists (1GB)
+  ansible.builtin.shell: |
+    if [ ! -f /swapfile ]; then
+      fallocate -l 1G /swapfile
+      chmod 600 /swapfile
+    fi
+
+- name: Setup swap on the file
+  ansible.builtin.command: mkswap /swapfile
+  ignore_errors: true
+
+- name: Enable swap
+  ansible.builtin.command: swapon /swapfile
+  ignore_errors: true
+
+- name: Install OpenJDK 17
+  ansible.builtin.apt:
+    name: openjdk-17-jdk
+    state: present
+
+- name: Verify Java version
+  ansible.builtin.command: java -version
+  register: java_version
+  ignore_errors: true
+
+- debug:
+    var: java_version.stdout_lines
+
+- name: Add Jenkins repository key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+    dest: /usr/share/keyrings/jenkins-keyring.asc
+    mode: '0644'
+
+- name: Add Jenkins repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+    state: present
+
+- name: Update apt cache after adding Jenkins repo
+  ansible.builtin.apt:
+    update_cache: yes
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+
+- name: Ensure Jenkins directories have correct permissions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: '0755'
+  loop:
+    - /var/lib/jenkins
+    - /var/log/jenkins
+    - /var/cache/jenkins
+
+- name: Remove old Jenkins PID if exists
+  ansible.builtin.file:
+    path: /var/run/jenkins/jenkins.pid
+    state: absent
+
+- name: Ensure Jenkins port is 8080
+  ansible.builtin.lineinfile:
+    path: /etc/default/jenkins
+    regexp: '^HTTP_PORT='
+    line: 'HTTP_PORT=8081'
+    create: yes
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: Start and enable Jenkins
+  ansible.builtin.systemd:
+    name: jenkins
+    state: started
+    enabled: yes

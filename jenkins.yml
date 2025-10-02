@@ -1,0 +1,132 @@
+#- name: Install Jenkins on CI/CD instance
+#  hosts: cicd
+#  become: true
+#  tasks:
+#    - name: Update apt repo
+#      apt:
+#        update_cache: yes
+#
+#    - name: Install Java (required for Jenkins)
+#      apt:
+#        name: openjdk-17-jdk   # краще одразу java 17, бо Jenkins 2.516 вже не підтримує java 11
+#        state: present
+#
+#    - name: Add Jenkins repo key
+#      apt_key:
+#        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+#        state: present
+#
+#    - name: Add Jenkins repo
+#      apt_repository:
+#        repo: deb https://pkg.jenkins.io/debian-stable binary/
+#        state: present
+#
+#    - name: Install Jenkins
+#      apt:
+#        name: jenkins
+#        state: present
+#        update_cache: yes
+#
+#    - name: Override Jenkins systemd unit
+#      copy:
+#        dest: /etc/systemd/system/jenkins.service
+#        content: |
+#          [Unit]
+#          Description=Jenkins Continuous Integration Server
+#          After=network.target
+#
+#          [Service]
+#          User=jenkins
+#          Group=jenkins
+#          Environment="JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64"
+#          ExecStart=/usr/bin/java -Djava.awt.headless=true -jar /usr/share/java/jenkins.war --httpPort=8080
+#          Restart=on-failure
+#
+#          [Install]
+#          WantedBy=multi-user.target
+#      notify: Restart jenkins
+#
+#    - name: Reload systemd
+#      command: systemctl daemon-reload
+#      notify: Restart jenkins
+#
+#  handlers:
+#    - name: Restart jenkins
+#      systemd:
+#        name: jenkins
+#        state: restarted
+#        enabled: true
+
+
+#- hosts: jenkins
+#  become: yes
+#
+#  vars:
+#    jenkins_home: /mnt/jenkins_home    # якщо диск змонтований сюди
+#    jenkins_image: "jenkins/jenkins:lts"
+#    container_name: "jenkins"
+#
+#  tasks:
+#    - name: Ensure required packages present
+#      apt:
+#        name:
+#          - apt-transport-https
+#          - ca-certificates
+#          - curl
+#          - gnupg
+#          - lsb-release
+#        state: present
+#        update_cache: yes
+#
+#    - name: Install Docker GPG key
+#      apt_key:
+#        url: https://download.docker.com/linux/ubuntu/gpg
+#        state: present
+#
+#    - name: Add Docker repo
+#      apt_repository:
+#        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_lsb.codename }} stable"
+#        state: present
+#
+#    - name: Install Docker Engine
+#      apt:
+#        name:
+#          - docker-ce
+#          - docker-ce-cli
+#          - containerd.io
+#        state: present
+#        update_cache: yes
+#
+#    - name: Ensure docker service running
+#      service:
+#        name: docker
+#        state: started
+#        enabled: yes
+#
+#    - name: Create jenkins home directory on attached disk
+#      file:
+#        path: "{{ jenkins_home }}"
+#        state: directory
+#        owner: 1000
+#        group: 1000
+#        mode: "0755"
+#
+#    - name: Stop and remove existing jenkins container (if any)
+#      docker_container:
+#        name: "{{ container_name }}"
+#        state: absent
+#        force_kill: yes
+#
+#    - name: Run Jenkins container
+#      docker_container:
+#        name: "{{ container_name }}"
+#        image: "{{ jenkins_image }}"
+#        state: started
+#        restart_policy: always
+#        published_ports:
+#          - "8080:8080"
+#          - "50000:50000"
+#        volumes:
+#          - "{{ jenkins_home }}:/var/jenkins_home"
+#        env:
+#          #JAVA_OPTS: "-Djenkins.install.runSetupWizard=false"  # вимикає initial wizard
